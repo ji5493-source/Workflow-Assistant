@@ -140,6 +140,12 @@ input.in:focus,select.in:focus,textarea.in:focus{outline:none;border-color:var(-
 .psel .pt{flex:1;font-size:14.5px}
 .stickybar{position:sticky;bottom:0;background:var(--bg);padding:12px 0 4px;border-top:1px solid var(--line);margin-top:12px}
 .drag{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.catcard .ico.drag{position:relative}
+.catcard .ico.drag::before{content:'\28FF';position:absolute;bottom:-3px;right:-4px;font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:0 3px;line-height:1.4}
+.memo-btn{background:transparent;border:0;color:var(--muted);cursor:pointer;font-size:16px;padding:6px 8px;flex:none;border-radius:8px;align-self:flex-start}
+.memo-btn.on,.memo-btn.has{color:var(--warn)}
+.memo-box{margin-top:8px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:10px 11px;font-size:13px;color:var(--txt);white-space:pre-wrap;line-height:1.65}
+.psel .pm{font-size:11px;color:var(--warn);margin-top:3px}
 .drag:active{cursor:grabbing}
 .steprow.dragging{opacity:.6;border-color:var(--brand);box-shadow:var(--shadow)}
 .setrow{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin-bottom:8px}
@@ -256,6 +262,7 @@ input.in:focus,select.in:focus,textarea.in:focus{outline:none;border-color:var(-
     <button class="btn ghost block" onclick="openSugg('mat')">🧰 자재 후보 목록 관리</button>
     <button class="btn ghost block" onclick="openSugg('step')">✅ 체크리스트 단계 후보 관리</button>
     <button class="btn ghost block" onclick="openPsMan()">📋 자주 쓰는 세트 관리</button>
+    <button class="btn ghost block" onclick="restoreDefaults()">🔄 기본 카테고리·세트 불러오기</button>
   </div>
 </div></div>
 
@@ -297,6 +304,16 @@ input.in:focus,select.in:focus,textarea.in:focus{outline:none;border-color:var(-
   <div class="sheet-body" id="psBody"></div>
 </div></div>
 
+<div class="overlay" id="ovMemo" style="z-index:54"><div class="sheet" style="max-width:540px">
+  <div class="sheet-head"><h2>📝 단계 메모</h2><button class="x" onclick="close_('ovMemo')">✕</button></div>
+  <div class="sheet-body">
+    <div class="hint" id="memoStepName" style="margin:0 0 10px"></div>
+    <textarea class="in" id="memoText" style="min-height:170px" placeholder="예)&#10;3-1. 구매검토서&#10;3-2. 기술규격서(자재)&#10;3-3. 설계서"></textarea>
+    <div class="hint">줄바꿈 그대로 표시됩니다. 비우면 메모가 삭제됩니다.</div>
+    <div class="rowbtns" style="margin-top:18px"><button class="btn ghost" onclick="close_('ovMemo')">취소</button><button class="btn" onclick="memoSave()">저장</button></div>
+  </div>
+</div></div>
+
 <div class="overlay" id="ovAsk" style="z-index:55"><div class="sheet" style="max-width:430px">
   <div class="sheet-head"><h2 id="askTitle">입력</h2><button class="x" onclick="askCancel()">✕</button></div>
   <div class="sheet-body">
@@ -307,30 +324,51 @@ input.in:focus,select.in:focus,textarea.in:focus{outline:none;border-color:var(-
 </div></div>
 
 <script>
-var KEY='eopmu_data_v5',KEY4='eopmu_data_v4',KEY3='eopmu_data_v3',KEY2='eopmu_data_v2';
+var KEY='eopmu_data_v6',KEY5='eopmu_data_v5',KEY4='eopmu_data_v4',KEY3='eopmu_data_v3',KEY2='eopmu_data_v2';
 var DEF_MAT=['개스킷','볼트/너트 세트','패킹','배관','밸브'];
-var CAT_ICONS={'미분기':'⚙️','보일러':'🔥','터빈':'🌀','회전기기':'🔩','배관':'🧵','전기·계측':'⚡','문서·행정':'📄','공통설비':'🛠️'};
+var CAT_ICONS={'미분기':'⚙️','전기집진기':'⚡','PAF':'🌀','BAH':'🔥','회처리 배관·호퍼 등':'🧵','Light Oil':'🛢️','구매·공사 등':'📄','보일러':'🔥','터빈':'🌀','회전기기':'🔩','배관':'🧵','문서·행정':'📄','공통설비':'🛠️'};
+var DEF_CATS=['미분기','전기집진기','PAF','BAH','회처리 배관·호퍼 등','Light Oil','구매·공사 등'];
 var PRESET_ICONS={'정비':'🔧','계약·구매':'📄','내가 만든 세트':'⭐'};
 
 function seedPresets(){return [
- {id:'p1',group:'정비',name:'경상 정비',steps:['오더 만들기','자재 구매','협력업체 통보 / 관련부서 통보','작업허가서 결재','조작승인서 결재','밸브 close / 차단기 개방','내부 드레인','Hold Point 및 일일 점검','경상 정비 시행','협력업체 통보 / 관련부서 통보','작업허가서 결재','밸브 및 차단기 복구','조작승인서 결재']},
- {id:'p2',group:'계약·구매',name:'소액수의계약(300~2000만원) · 자재 구매',steps:['수요 발생','가격 조사 및 설계','시행 품의','└ 구매검토서','└ 기술규격서(자재)','└ 설계서','└ 구매요청서 및 녹색제품확인서','└ 수의계약 관련 서류(사유서·체결제한여부·퇴직자 재직여부)','└ 정부권장정책 이행 구매검토서','└ 품질계약 특수조건','일상감사(1,000만원 이상시)','계약 체결','소액수의계약 관리시스템 입력(14일 이내)','인지세 납부(VAT포함 1,000만원 초과시)','납품 및 검수(준공)','검수(준공) 완료','대금 지급']},
- {id:'p3',group:'계약·구매',name:'소액수의계약(300~2000만원) · 공사',steps:['수요 발생','가격 조사 및 설계','시행 품의','└ 구매검토서','└ 기술규격서(공사)','└ 설계서','└ 구매요청서 및 녹색제품확인서','└ 수의계약 관련 서류(사유서·체결제한여부·퇴직자 재직여부)','└ 정부권장정책 이행 구매검토서','└ 안전계약 특수조건','└ 부정수급 방지확약서 및 안전사고 발생유무 확인서','일상감사(1,000만원 이상시)','계약 체결','소액수의계약 관리시스템 입력(14일 이내)','인지세 납부(VAT포함 1,000만원 초과시)','납품 및 검수(준공)','검수(준공) 완료','대금 지급']}
+ {id:'p1',group:'정비',name:'경상 정비',steps:[
+   {t:'오더 만들기',m:''},{t:'자재 구매',m:''},{t:'협력업체 통보 / 관련부서 통보',m:''},{t:'작업허가서 결재',m:''},
+   {t:'조작승인서 결재',m:''},{t:'밸브 close / 차단기 개방',m:''},{t:'내부 드레인',m:''},
+   {t:'Hold Point 및 일일 점검',m:''},{t:'경상 정비 시행',m:''},{t:'협력업체 통보 / 관련부서 통보',m:''},
+   {t:'작업허가서 결재',m:''},{t:'밸브 및 차단기 복구',m:''},{t:'조작승인서 결재',m:''}]},
+ {id:'p2',group:'계약·구매',name:'소액수의계약(300~2000만원) · 자재 구매',steps:[
+   {t:'수요 발생',m:''},{t:'가격 조사 및 설계',m:''},
+   {t:'시행 품의',m:'3-1. 구매검토서\n3-2. 기술규격서(자재)\n3-3. 설계서\n3-4. 구매요청서 및 녹색제품확인서\n3-5. 수의계약 관련 서류\n      · 수의계약 사유서\n      · 체결제한여부 확인서\n      · 퇴직자 재직여부 확인서\n3-6. 정부권장정책 이행 구매검토서\n3-7. 품질계약 특수조건'},
+   {t:'일상감사(1,000만원 이상시)',m:''},{t:'계약 체결',m:''},
+   {t:'소액수의계약 관리시스템 입력(14일 이내)',m:''},{t:'인지세 납부(VAT포함 1,000만원 초과시)',m:''},
+   {t:'납품 및 검수(준공)',m:''},{t:'검수(준공) 완료',m:''},{t:'대금 지급',m:''}]},
+ {id:'p3',group:'계약·구매',name:'소액수의계약(300~2000만원) · 공사',steps:[
+   {t:'수요 발생',m:''},{t:'가격 조사 및 설계',m:''},
+   {t:'시행 품의',m:'3-1. 구매검토서\n3-2. 기술규격서(공사)\n3-3. 설계서\n3-4. 구매요청서 및 녹색제품확인서\n3-5. 수의계약 관련 서류\n      · 수의계약 사유서\n      · 체결제한여부 확인서\n      · 퇴직자 재직여부 확인서\n3-6. 정부권장정책 이행 구매검토서\n3-7. 안전계약 특수조건\n3-8. 부정수급 방지확약서 및 안전사고 발생유무 확인서'},
+   {t:'일상감사(1,000만원 이상시)',m:''},{t:'계약 체결',m:''},
+   {t:'소액수의계약 관리시스템 입력(14일 이내)',m:''},{t:'인지세 납부(VAT포함 1,000만원 초과시)',m:''},
+   {t:'납품 및 검수(준공)',m:''},{t:'검수(준공) 완료',m:''},{t:'대금 지급',m:''}]}
 ];}
-var SEED={categories:[{id:'c1',name:'미분기'},{id:'c2',name:'보일러'},{id:'c3',name:'회전기기'},{id:'c4',name:'문서·행정'}],workflows:[]};
+function psSteps(p){return (p.steps||[]).map(function(x){return (typeof x==='string')?{t:x,m:''}:{t:x.t||'',m:x.m||''};});}
+var SEED={categories:DEF_CATS.map(function(n,i){return{id:'c'+(i+1),name:n};}),workflows:[]};
 
 function todayStr(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function clone(o){return JSON.parse(JSON.stringify(o));}
 function seed(){return{categories:SEED.categories.map(function(c){return{id:c.id,name:c.name};}),workflows:[],schedule:[],presets:seedPresets(),matSuggest:DEF_MAT.slice(),stepSuggest:[]};}
 function migMats(a){return (a||[]).map(function(m){return (m&&m.name!==undefined)?{id:m.id||uid(),name:m.name,spec:m.spec||'',qty:m.qty||''}:{id:(m&&m.id)||uid(),name:(m&&m.text)||'',spec:'',qty:''};});}
-function migV3(d){(d.workflows||[]).forEach(function(w){w.mats=migMats(w.mats);});(d.schedule||[]).forEach(function(s){s.mats=migMats(s.mats);});if(!d.presets||!d.presets.length)d.presets=seedPresets();if(!d.matSuggest)d.matSuggest=DEF_MAT.slice();if(!d.stepSuggest)d.stepSuggest=[];return d;}
+function migV3(d){(d.workflows||[]).forEach(function(w){w.mats=migMats(w.mats);});(d.schedule||[]).forEach(function(s){s.mats=migMats(s.mats);});if(!d.presets||!d.presets.length)d.presets=seedPresets();
+  d.presets.forEach(function(pp){pp.steps=psSteps(pp);});
+  (d.workflows||[]).forEach(function(w){w.steps=(w.steps||[]).map(function(st){return{id:st.id||uid(),text:st.text||'',memo:st.memo||''};});});
+  (d.schedule||[]).forEach(function(sc){sc.steps=(sc.steps||[]).map(function(st){return{id:st.id||uid(),text:st.text||'',memo:st.memo||''};});});
+  if(!d.matSuggest)d.matSuggest=DEF_MAT.slice();if(!d.stepSuggest)d.stepSuggest=[];return d;}
 function migV2(d){(d.schedule||[]).forEach(function(sc){var wf=(d.workflows||[]).find(function(w){return w.id===sc.wfId;});
   if(wf){sc.wfName=wf.name;sc.steps=wf.steps.map(function(s){return{id:s.id,text:s.text};});sc.mats=clone(wf.mats||[]);}
   else{sc.wfId=null;sc.wfName='';sc.steps=[];sc.mats=[];}
   sc.checked=sc.checked||{};sc.matChecked=sc.matChecked||{};sc.log=sc.log||[];});return d;}
 function load(){
   try{var d=JSON.parse(localStorage.getItem(KEY));if(d&&d.categories)return migV3(d);}catch(e){}
+  try{var v5=JSON.parse(localStorage.getItem(KEY5));if(v5&&v5.categories){var m5=migV3(v5);localStorage.setItem(KEY,JSON.stringify(m5));return m5;}}catch(e){}
   try{var v4=JSON.parse(localStorage.getItem(KEY4));if(v4&&v4.categories){var m4=migV3(v4);localStorage.setItem(KEY,JSON.stringify(m4));return m4;}}catch(e){}
   try{var v3=JSON.parse(localStorage.getItem(KEY3));if(v3&&v3.categories){var m3=migV3(v3);localStorage.setItem(KEY,JSON.stringify(m3));return m3;}}catch(e){}
   try{var v2=JSON.parse(localStorage.getItem(KEY2));if(v2&&v2.categories){var m2=migV3(migV2(v2));localStorage.setItem(KEY,JSON.stringify(m2));return m2;}}catch(e){}
@@ -424,7 +462,7 @@ function openWfEdit(wf){
   document.getElementById('wfEditTitle').textContent=editWfId?'작업 편집':'작업 추가';
   document.getElementById('wfName').value=editWfId?wf.name:'';
   var sel=document.getElementById('wfCat');sel.innerHTML=DB.categories.map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+'</option>';}).join('');sel.value=catId;
-  draftSteps=editWfId?wf.steps.map(function(s){return{id:s.id,text:s.text};}):[];
+  draftSteps=editWfId?wf.steps.map(function(s){return{id:s.id,text:s.text,memo:s.memo||''};}):[];
   draftMats=editWfId?(wf.mats||[]).map(function(m){return{id:m.id,name:m.name,spec:m.spec||'',qty:m.qty||''};}):[];
   document.getElementById('wfCustom').value='';document.getElementById('matName').value='';document.getElementById('matSpec').value='';document.getElementById('matQty').value='';
   renderMatChips();renderDraft();open_('ovWf');
@@ -436,8 +474,8 @@ function renderMatChips(){
   se.style.display=(DB.stepSuggest||[]).length?'':'none';
 }
 function addMatChip(i){draftMats.push({id:uid(),name:DB.matSuggest[i],spec:'',qty:''});renderDraft();toast('자재 추가됨 — 규격·수량을 입력하세요');}
-function addStepChip(i){draftSteps.push({id:uid(),text:DB.stepSuggest[i]});renderDraft();}
-function addStepCustom(){var el=document.getElementById('wfCustom'),v=el.value.trim();if(!v)return;draftSteps.push({id:uid(),text:v});el.value='';renderDraft();}
+function addStepChip(i){draftSteps.push({id:uid(),text:DB.stepSuggest[i],memo:''});renderDraft();}
+function addStepCustom(){var el=document.getElementById('wfCustom'),v=el.value.trim();if(!v)return;draftSteps.push({id:uid(),text:v,memo:''});el.value='';renderDraft();}
 function addMatCustom(){var n=document.getElementById('matName'),s=document.getElementById('matSpec'),q=document.getElementById('matQty');
   var v=n.value.trim();if(!v){toast('자재명을 입력하세요');return;}
   draftMats.push({id:uid(),name:v,spec:s.value.trim(),qty:q.value.trim()});n.value='';s.value='';q.value='';renderDraft();}
@@ -501,13 +539,13 @@ function renderDraft(){
   document.getElementById('matCountEdit').textContent=draftMats.length;
   document.getElementById('stepHint').style.display=draftSteps.length?'none':'';
   document.getElementById('stepList').innerHTML=draftSteps.map(function(s,i){
-    return '<div class="steprow" data-id="'+s.id+'"><div class="num drag" onpointerdown="dragStart(event,\'step\')">'+(i+1)+'</div><input class="sin" value="'+esc(s.text)+'" oninput="edStep('+i+',this.value)"><button class="mv" onclick="mvStep('+i+',-1)">▲</button><button class="mv" onclick="mvStep('+i+',1)">▼</button><button class="rm" onclick="rmStep('+i+')">✕</button></div>';}).join('');
+    return '<div class="steprow" data-id="'+s.id+'"><div class="num drag" onpointerdown="dragStart(event,\'step\')">'+(i+1)+'</div><input class="sin" value="'+esc(s.text)+'" oninput="edStep('+i+',this.value)"><button class="memo-btn'+(s.memo?' has':'')+'" onclick="openMemo(\'step\','+i+')" title="메모">📝</button><button class="mv" onclick="mvStep('+i+',-1)">▲</button><button class="mv" onclick="mvStep('+i+',1)">▼</button><button class="rm" onclick="rmStep('+i+')">✕</button></div>';}).join('');
   document.getElementById('matList').innerHTML=draftMats.map(function(m,i){
     return '<div class="steprow matrow" data-id="'+m.id+'"><div class="num drag" onpointerdown="dragStart(event,\'mat\')">⠿</div><div class="mgrid"><input class="mn" value="'+esc(m.name)+'" placeholder="자재명" oninput="edMat('+i+',\'name\',this.value)"><input class="ms" value="'+esc(m.spec)+'" placeholder="규격" oninput="edMat('+i+',\'spec\',this.value)"><input class="mq" value="'+esc(m.qty)+'" placeholder="수량" oninput="edMat('+i+',\'qty\',this.value)"></div><button class="mv" onclick="mvMat('+i+',-1)">▲</button><button class="mv" onclick="mvMat('+i+',1)">▼</button><button class="rm" onclick="rmMat('+i+')">✕</button></div>';}).join('');
 }
 function saveWf(){
   var name=document.getElementById('wfName').value.trim();if(!name){toast('작업 이름을 입력하세요');return;}
-  var steps=draftSteps.filter(function(s){return (s.text||'').trim();}).map(function(s){return{id:s.id,text:s.text.trim()};});
+  var steps=draftSteps.filter(function(s){return (s.text||'').trim();}).map(function(s){return{id:s.id,text:s.text.trim(),memo:s.memo||''};});
   if(!steps.length){toast('단계를 1개 이상 추가하세요');return;}
   var mats=draftMats.filter(function(m){return (m.name||'').trim();}).map(function(m){return{id:m.id,name:m.name.trim(),spec:(m.spec||'').trim(),qty:(m.qty||'').trim()};});
   var catId=document.getElementById('wfCat').value;
@@ -558,17 +596,17 @@ function openPsEdit(id){
   document.getElementById('psEditGroup').value=p?p.group:'';
   document.getElementById('psEditNew').value='';
   document.getElementById('psGroups').innerHTML=groupsOf().map(function(g){return '<option value="'+esc(g)+'">';}).join('');
-  psDraft=p?p.steps.map(function(t){return{id:uid(),text:t};}):[];
+  psDraft=p?psSteps(p).map(function(o){return{id:uid(),text:o.t,memo:o.m||''};}):[];
   renderPsEdit();open_('ovPsEdit');}
-function psEditAdd(){var el=document.getElementById('psEditNew'),v=el.value.trim();if(!v)return;psDraft.push({id:uid(),text:v});el.value='';renderPsEdit();}
+function psEditAdd(){var el=document.getElementById('psEditNew'),v=el.value.trim();if(!v)return;psDraft.push({id:uid(),text:v,memo:''});el.value='';renderPsEdit();}
 function renderPsEdit(){
   document.getElementById('psEditCount').textContent=psDraft.length;
   document.getElementById('psEditList').innerHTML=psDraft.map(function(s,i){
-    return '<div class="steprow" data-id="'+s.id+'"><div class="num drag" onpointerdown="dragStart(event,\'ps\')">'+(i+1)+'</div><input class="sin" value="'+esc(s.text)+'" oninput="edRow(\'ps\','+i+',this.value)"><button class="mv" onclick="mvRow(\'ps\','+i+',-1)">▲</button><button class="mv" onclick="mvRow(\'ps\','+i+',1)">▼</button><button class="rm" onclick="rmRow(\'ps\','+i+')">✕</button></div>';}).join('');}
+    return '<div class="steprow" data-id="'+s.id+'"><div class="num drag" onpointerdown="dragStart(event,\'ps\')">'+(i+1)+'</div><input class="sin" value="'+esc(s.text)+'" oninput="edRow(\'ps\','+i+',this.value)"><button class="memo-btn'+(s.memo?' has':'')+'" onclick="openMemo(\'ps\','+i+')" title="메모">📝</button><button class="mv" onclick="mvRow(\'ps\','+i+',-1)">▲</button><button class="mv" onclick="mvRow(\'ps\','+i+',1)">▼</button><button class="rm" onclick="rmRow(\'ps\','+i+')">✕</button></div>';}).join('');}
 function psEditSave(){
   var nm=document.getElementById('psEditName').value.trim();if(!nm){toast('세트 이름을 입력하세요');return;}
   var gp=document.getElementById('psEditGroup').value.trim()||'내가 만든 세트';
-  var steps=psDraft.map(function(s){return (s.text||'').trim();}).filter(function(t){return t;});
+  var steps=psDraft.filter(function(s){return (s.text||'').trim();}).map(function(s){return{t:s.text.trim(),m:s.memo||''};});
   if(!steps.length){toast('단계를 1개 이상 추가하세요');return;}
   if(psEditId){var p=DB.presets.find(function(x){return x.id===psEditId;});p.name=nm;p.group=gp;p.steps=steps;}
   else DB.presets.push({id:uid(),group:gp,name:nm,steps:steps,mine:true});
@@ -579,7 +617,7 @@ function wfToPreset(id){
     nm=(nm||'').trim();if(!nm)return;
     ask({title:'그룹 이름',msg:'세트를 묶을 그룹을 정하세요.',value:'내가 만든 세트',okText:'저장',cb:function(gp){
       gp=(gp||'').trim()||'내가 만든 세트';
-      DB.presets.push({id:uid(),group:gp,name:nm,steps:w.steps.map(function(s){return s.text;}),mine:true});
+      DB.presets.push({id:uid(),group:gp,name:nm,steps:w.steps.map(function(s){return{t:s.text,m:s.memo||''};}),mine:true});
       save();toast('세트로 저장했습니다 ⭐');}});}});}
 
 // ── 자주 쓰는 세트 ──
@@ -594,7 +632,7 @@ function psToggle(i){psSel[i]=!psSel[i];renderPreset();}
 function psAll(v){psSel=psSel.map(function(){return v;});renderPreset();}
 function psApply(){
   var p=DB.presets.find(function(x){return x.id===psId;});if(!p)return;
-  var n=0;p.steps.forEach(function(t,i){if(psSel[i]){draftSteps.push({id:uid(),text:t});n++;}});
+  var n=0;psSteps(p).forEach(function(o,i){if(psSel[i]){draftSteps.push({id:uid(),text:o.t,memo:o.m||''});n++;}});
   if(!n){toast('선택한 항목이 없습니다');return;}
   renderDraft();close_('ovPreset');toast(n+'개 단계를 불러왔습니다 ✅');
 }
@@ -605,7 +643,7 @@ function psSaveCurrent(){
     nm=(nm||'').trim();if(!nm)return;
     ask({title:'그룹 이름',msg:'예: 정비 / 계약·구매',value:'내가 만든 세트',okText:'저장',cb:function(gp){
       gp=(gp||'').trim()||'내가 만든 세트';
-      DB.presets.push({id:uid(),group:gp,name:nm,steps:live.map(function(s){return s.text.trim();}),mine:true});
+      DB.presets.push({id:uid(),group:gp,name:nm,steps:live.map(function(s){return{t:s.text.trim(),m:s.memo||''};}),mine:true});
       save();psStep='group';renderPreset();toast('세트로 저장했습니다 ⭐');}});}});
 }
 function psDel(id){ask({type:'confirm',title:'세트 삭제',msg:'이 세트를 삭제합니다.',okText:'삭제',cb:function(){DB.presets=DB.presets.filter(function(p){return p.id!==id;});save();renderPreset();toast('삭제되었습니다');}});}
@@ -632,7 +670,7 @@ function renderPreset(){
   var cnt=psSel.filter(Boolean).length;
   body.innerHTML='<div class="hint" style="margin:0 0 10px">가져올 항목만 선택하세요. 불러온 뒤에도 수정·순서변경 가능합니다.</div>'
     +'<div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn ghost sm" onclick="psAll(true)">전체 선택</button><button class="btn ghost sm" onclick="psAll(false)">전체 해제</button></div>'
-    +p.steps.map(function(t,i){return '<div class="psel '+(psSel[i]?'on':'')+'" onclick="psToggle('+i+')"><div class="b">'+(psSel[i]?'✓':'')+'</div><div class="pt">'+esc(t)+'</div></div>';}).join('')
+    +psSteps(p).map(function(o,i){return '<div class="psel '+(psSel[i]?'on':'')+'" onclick="psToggle('+i+')"><div class="b">'+(psSel[i]?'✓':'')+'</div><div class="pt">'+esc(o.t)+(o.m?'<div class="pm">📝 메모 '+o.m.split('\n').length+'줄 포함</div>':'')+'</div></div>';}).join('')
     +'<div class="stickybar"><button class="btn wide" onclick="psApply()">선택한 '+cnt+'개 단계 불러오기</button></div>';
 }
 
@@ -663,12 +701,30 @@ function renderRun(){
     var sp=[];if(m.spec)sp.push('규격 '+m.spec);if(m.qty)sp.push('수량 '+m.qty);
     return '<div class="run-step mat '+(on?'on':'')+'" onclick="toggleMat(\''+m.id+'\')"><div class="box">'+(on?'✓':'')+'</div><div class="st"><div class="tx">'+esc(m.name)+'</div>'+(sp.length?'<div class="sp">'+esc(sp.join(' · '))+'</div>':'')+'</div></div>';}).join(''):'<div class="hint" style="margin:0 0 4px">등록된 자재가 없습니다.</div>';
   document.getElementById('runSteps').innerHTML=r.steps.map(function(s,i){var on=!!r.checked[s.id];
-    return '<div class="run-step '+(on?'on':'')+'" onclick="toggleStep(\''+s.id+'\')"><div class="box">'+(on?'✓':'')+'</div><div class="st"><div class="n">단계 '+(i+1)+'</div><div class="tx">'+esc(s.text)+'</div></div></div>';}).join('');
+    return '<div class="run-step '+(on?'on':'')+'" onclick="toggleStep(\''+s.id+'\')"><div class="box">'+(on?'✓':'')+'</div><div class="st"><div class="n">단계 '+(i+1)+'</div><div class="tx">'+esc(s.text)+'</div>'+((s.memo&&memoOpen[s.id])?'<div class="memo-box">'+esc(s.memo)+'</div>':'')+'</div>'+(s.memo?'<button class="memo-btn'+(memoOpen[s.id]?' on':'')+'" onclick="event.stopPropagation();toggleMemo(\''+s.id+'\')" title="메모 보기">📝</button>':'')+'</div>';}).join('');
   document.getElementById('doneBtn').textContent=(done===total&&total>0)?'✅ 완료 기록':'완료 기록';
   var tmpl=getTemplate(),log=(tmpl?tmpl.log:(r.log||[]));
   document.getElementById('runLog').innerHTML=log&&log.length?'<b>완료 이력</b>'+log.slice().reverse().map(function(g){
     if(g.agg)return '<div class="li"><span>'+g.year+'년 (요약)</span><span>'+g.times+'회 · '+g.count+'단계</span></div>';
     return '<div class="li"><span>'+g.date+(g.sched?' · '+esc(g.sched):'')+'</span><span>'+g.count+'단계</span></div>'+(g.memo?'<div class="logmemo">📝 '+esc(g.memo)+'</div>':'');}).join(''):'';
+}
+var memoOpen={};
+function toggleMemo(sid){memoOpen[sid]=!memoOpen[sid];renderRun();}
+var memoCtx=null;
+function openMemo(kind,i){
+  var a=(kind==='step')?draftSteps:psDraft;if(!a[i])return;
+  memoCtx={kind:kind,i:i};
+  document.getElementById('memoStepName').textContent='단계 '+(i+1)+'. '+(a[i].text||'');
+  document.getElementById('memoText').value=a[i].memo||'';
+  open_('ovMemo');
+}
+function memoSave(){
+  if(!memoCtx)return;
+  var a=(memoCtx.kind==='step')?draftSteps:psDraft;
+  if(a[memoCtx.i])a[memoCtx.i].memo=document.getElementById('memoText').value;
+  var k=memoCtx.kind;memoCtx=null;close_('ovMemo');
+  if(k==='step')renderDraft();else renderPsEdit();
+  toast('메모가 저장되었습니다 📝');
 }
 function toggleStep(sid){var r=getRun();r.checked[sid]=!r.checked[sid];save();renderRun();}
 function toggleMat(mid){var r=getRun();r.matChecked[mid]=!r.matChecked[mid];save();renderRun();}
@@ -774,6 +830,15 @@ function openMore(){document.getElementById('shareIn').value='';
   var ln=0;DB.workflows.forEach(function(w){ln+=(w.log||[]).length;});
   document.getElementById('storeInfo').innerHTML='💾 저장 용량 약 <b style="color:var(--txt)">'+kb+'KB</b> (한도 약 5,000KB · '+pct+'%) · 작업 '+DB.workflows.length+' · 일정 '+DB.schedule.length+' · 이력 '+ln;
   open_('ovMore');}
+function restoreDefaults(){
+  var addC=DEF_CATS.filter(function(n){return !DB.categories.some(function(c){return c.name===n;});});
+  var addP=seedPresets().filter(function(p){return !DB.presets.some(function(x){return x.name===p.name;});});
+  if(!addC.length&&!addP.length){toast('이미 모두 등록되어 있습니다');return;}
+  ask({type:'confirm',title:'기본값 불러오기',msg:'카테고리 '+addC.length+'개, 세트 '+addP.length+'개를 추가합니다. 기존 데이터는 삭제되지 않습니다.',okText:'추가',cb:function(){
+    addC.forEach(function(n){DB.categories.push({id:uid(),name:n});});
+    addP.forEach(function(p){p.id=uid();DB.presets.push(p);});
+    save();close_('ovMore');go('lib');toast('기본값을 추가했습니다 ✅');}});
+}
 function fileExport(){var blob=new Blob([JSON.stringify(DB,null,2)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='업무연계도우미_백업_'+todayStr()+'.json';a.click();toast('백업 파일을 저장했습니다');}
 function fileImport(el){var f=el.files[0];if(!f)return;var r=new FileReader();r.onload=function(){applyImport(r.result);el.value='';};r.readAsText(f);}
 function applyImport(txt){var d;try{d=JSON.parse(txt);if(!d.categories||!d.workflows||!d.schedule)throw 0;}catch(e){toast('올바른 데이터가 아닙니다');return;}
