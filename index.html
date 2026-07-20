@@ -892,8 +892,9 @@ function doComplete(done,memo,photos){
   if(tmpl)tmpl.log.push(entry);else{r.log=r.log||[];r.log.push(entry);}
   r.checked={};r.matChecked={};
   if(runCtx.type==='sch')r.done=true;
-  compressLogs();save();renderRun();
-  toast(runCtx.type==='sch'?'완료! 일정에서 내리고 이력대장에 기록했습니다 🎉':'완료 기록됨 🎉');
+  compressLogs();save();
+  if(runCtx.type==='sch'){close_('ovRun');go('sch');toast('완료! 일정에서 내리고 이력대장에 기록했습니다 🎉');}
+  else{renderRun();toast('완료 기록됨 🎉');}
 }
 function editCurrentWf(){if(runCtx.type!=='wf')return;var w=getRun();close_('ovRun');openWfEdit(w);}
 
