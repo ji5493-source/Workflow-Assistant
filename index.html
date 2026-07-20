@@ -152,7 +152,15 @@ input.in:focus,select.in:focus,textarea.in:focus{outline:none;border-color:var(-
 .thumbs{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
 .thumb{width:76px;height:76px;object-fit:cover;border-radius:9px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;display:block}
 .thumb.sm{width:56px;height:56px;border-radius:8px}
-.photoview{max-width:100%;max-height:70vh;border-radius:10px;display:block;margin:0 auto;background:var(--panel2)}
+.photoview{max-width:100%;max-height:70vh;border-radius:10px;display:block;margin:0 auto;background:var(--panel2);touch-action:pan-y}
+.pvnav{position:absolute;top:50%;left:6px;transform:translateY(-50%);width:42px;height:56px;border-radius:10px;border:1px solid var(--line);background:rgba(15,23,32,.72);color:var(--txt);font-size:26px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pvnav:disabled{opacity:.25}
+.histsearch{display:flex;gap:7px;flex-wrap:wrap;margin:2px 0 12px}
+.histsearch input{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:10px 11px;font-size:13.5px;font-family:inherit}
+.histsearch .kw{flex:2 1 150px;min-width:0}
+.histsearch .dt2{flex:1 1 118px;min-width:0}
+.hdel{background:transparent;border:0;color:var(--muted);font-size:15px;cursor:pointer;padding:4px 7px;border-radius:7px;flex:none}
+.hdel:active{color:var(--danger)}
 .cardphotos{display:flex;gap:6px;margin-top:11px}
 .cardphotos img{width:62px;height:62px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;display:block}
 .cardphotos .more{width:62px;height:62px;border-radius:8px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;font-size:12.5px;color:var(--muted);flex:none}
@@ -353,7 +361,11 @@ input.in:focus,select.in:focus,textarea.in:focus{outline:none;border-color:var(-
 <div class="overlay" id="ovPhoto" style="z-index:58"><div class="sheet" style="max-width:720px">
   <div class="sheet-head"><h2>📷 사진</h2><button class="x" onclick="close_('ovPhoto')">✕</button></div>
   <div class="sheet-body">
-    <img class="photoview" id="photoBig" alt="">
+    <div style="position:relative">
+      <img class="photoview" id="photoBig" alt="">
+      <button class="pvnav" id="pvPrev" onclick="photoNav(-1)">‹</button>
+      <button class="pvnav" id="pvNext" style="left:auto;right:6px" onclick="photoNav(1)">›</button>
+    </div>
     <div class="hint" id="photoInfo" style="text-align:center"></div>
     <button class="btn ghost wide" id="photoDelBtn" onclick="photoRemove()" style="color:var(--danger)">이 사진 삭제</button>
   </div>
@@ -491,14 +503,14 @@ function renderLib(){
     if(!list.length){body.className='';body.innerHTML='<div class="empty"><b>이 카테고리에 작업이 없습니다.</b><br>‘+ 작업’으로 워크플로우를 추가하세요.</div>';return;}
     body.innerHTML=list.map(function(w){var total=w.steps.length,done=w.steps.filter(function(s){return w.checked[s.id];}).length,pct=total?Math.round(done/total*100):0,inprog=done>0&&done<total;
       return '<div class="card" onclick="openRunWf(\''+w.id+'\')"><button class="del" onclick="event.stopPropagation();delWf(\''+w.id+'\')">🗑</button><button class="del" style="right:44px" onclick="event.stopPropagation();wfToPreset(\''+w.id+'\')">⭐</button><h3>'+esc(w.name)+'</h3><div class="meta"><span>단계 '+total+'</span><span class="tag-mat">🧰 자재 '+w.mats.length+'</span>'+((w.photos||[]).length?'<span class="phcount">📷 '+w.photos.length+'</span>':'')+(inprog?'<span style="color:var(--warn)">진행 '+done+'/'+total+'</span>':'')+((w.log||[]).length?'<span>· 완료 '+logTimes(w)+'회</span>':'')+'</div><div class="pbar"><span style="width:'+pct+'%"></span></div>'+cardPhotos(w)+cardNote(w)+'</div>';}).join('');
-    var allIds=[];list.forEach(function(w){(w.photos||[]).slice(0,3).forEach(function(i){allIds.push(i);});});
-    fillThumbs(allIds,'card');
+    list.forEach(function(w){var ph=(w.photos||[]).slice(0,3);if(ph.length)fillThumbs(ph,'card_'+w.id);});
   }
 }
 function cardPhotos(w){
-  var ph=(w.photos||[]),show=ph.slice(0,3);
+  var ph=(w.photos||[]),show=ph.slice(0,3),ctx='card_'+w.id;
+  _thumbSets[ctx]=ph.slice();
   return '<div class="cardphotos">'+show.map(function(id){
-    return '<img id="th_card_'+id+'" alt="사진" onclick="event.stopPropagation();openPhoto(\''+id+'\',\'card\')">';}).join('')
+    return '<img id="th_'+ctx+'_'+id+'" alt="사진" onclick="event.stopPropagation();openPhoto(\''+id+'\',\''+ctx+'\')">';}).join('')
     +(ph.length>3?'<div class="more">+'+(ph.length-3)+'</div>':'')
     +'<div class="addbox" onclick="event.stopPropagation();pickPhoto({type:\'wfcard\',id:\''+w.id+'\'})" title="사진 추가">📷</div></div>';
 }
@@ -810,6 +822,17 @@ function findLog(id){
   return r;
 }
 function addLogPhoto(id){pickPhoto({type:'log',id:id});}
+function delLog(id){
+  var f=findLog(id);if(!f)return;
+  var e=f.entry;
+  ask({type:'confirm',title:'완료 기록 삭제',msg:(e.date||'')+(e.sched?' · '+e.sched:'')+' 기록을 삭제합니다.'+((e.photos||[]).length?' 첨부 사진 '+e.photos.length+'장도 함께 삭제됩니다.':''),okText:'삭제',cb:function(){
+    (e.photos||[]).forEach(photoDel);
+    f.owner.log=f.owner.log.filter(function(g){return g.id!==id;});
+    save();renderHist();
+    if(document.getElementById('ovRun').classList.contains('on'))renderRun();
+    toast('기록을 삭제했습니다');
+  }});
+}
 function openMemo(kind,i){
   if(kind==='lognote'){
     var f=findLog(i);if(!f)return;
@@ -916,8 +939,8 @@ function toggleSch(id){var s=DB.schedule.find(function(x){return x.id===id;});s.
 function delSch(id){DB.schedule=DB.schedule.filter(function(s){return s.id!==id;});save();renderSch();}
 
 // ── 정비이력대장 ──
-var histStep='menu',histCat=null,histWf=null;
-function resetHist(){histStep='menu';histCat=null;histWf=null;}
+var histStep='menu',histCat=null,histWf=null,histQ='',histFrom='',histTo='';
+function resetHist(){histStep='menu';histCat=null;histWf=null;histQ='';histFrom='';histTo='';}
 function histDrill(step,id){
   if(step==='all')histStep='all';else if(step==='catPick')histStep='catPick';
   else if(step==='catView'){histStep='catView';histCat=id;}
@@ -928,6 +951,17 @@ function histDrill(step,id){
 }
 function histBack(){var m={all:'menu',catPick:'menu',catView:'catPick',wfCatPick:'menu',wfPick:'wfCatPick',wfView:'wfPick'};histStep=m[histStep]||'menu';renderHist();}
 function histBackUI(){histBack();navConsume();}
+var _hsFocus='';
+function hsSet(){
+  var kw=document.getElementById('hsKw'),f=document.getElementById('hsFrom'),t=document.getElementById('hsTo');
+  histQ=kw?kw.value:'';histFrom=f?f.value:'';histTo=t?t.value:'';
+  _hsFocus=(document.activeElement&&document.activeElement.id)||'';
+  var pos=(_hsFocus==='hsKw'&&kw)?kw.selectionStart:0;
+  renderHist();
+  var el=_hsFocus?document.getElementById(_hsFocus):null;
+  if(el){el.focus();if(_hsFocus==='hsKw'&&el.setSelectionRange)try{el.setSelectionRange(pos,pos);}catch(e){}}
+}
+function keepSearchFocus(){}
 function catNameOf(id){var c=DB.categories.find(function(x){return x.id===id;});return c?c.name:'(미분류)';}
 function entryOf(g,wfName,catName){
   if(g.agg)return {agg:true,sortKey:g.year+'-99',dateLabel:g.year+'년 요약',wfName:wfName,catName:catName,times:g.times,count:g.count,sched:'',memo:'',photos:[]};
@@ -970,15 +1004,34 @@ function renderHist(){
   else if(histStep==='catView'){var c=DB.categories.find(function(x){return x.id===histCat;});title=(c?c.name:'')+' 이력';}
   else{var w=DB.workflows.find(function(x){return x.id===histWf;});title=(w?w.name:'')+' 이력';}
   head.innerHTML=back+esc(title);body.className='';
-  var list=gatherLogs(),tt=0,ts=0;list.forEach(function(e){tt+=e.times;ts+=e.count;});
-  if(!list.length){body.innerHTML='<div class="empty"><b>이력이 없습니다.</b><br>작업을 완료하면 여기에 기록됩니다.</div>';return;}
-  body.innerHTML='<div class="hint" style="margin:2px 0 12px">총 <b style="color:var(--txt)">'+tt+'회</b> 완료 · '+ts+'단계</div>'+list.map(function(e,ei){
-    var body='<div class="hrow"><div class="h1"><span class="nm">'+esc(e.wfName)+'</span><span class="dt">'+esc(e.dateLabel)+'</span></div><div class="sub"><span class="hcat">'+esc(e.catName)+'</span>'+(e.sched?'<span>🗓️ '+esc(e.sched)+'</span>':'')+'<span>'+(e.agg?e.times+'회 · ':'')+e.count+'단계</span></div>';
+  var list=gatherLogs();
+  var filtering=histQ||histFrom||histTo;
+  if(filtering){
+    var q=histQ.toLowerCase();
+    list=list.filter(function(e){
+      if(e.agg)return false;
+      if(histFrom&&e.sortKey<histFrom)return false;
+      if(histTo&&e.sortKey>histTo)return false;
+      if(q&&!((e.wfName||'').toLowerCase().indexOf(q)>=0||(e.sched||'').toLowerCase().indexOf(q)>=0||(e.memo||'').toLowerCase().indexOf(q)>=0||(e.catName||'').toLowerCase().indexOf(q)>=0))return false;
+      return true;
+    });
+  }
+  var tt=0,ts=0;list.forEach(function(e){tt+=e.times;ts+=e.count;});
+  var searchBar='<div class="histsearch">'
+    +'<input class="kw" id="hsKw" placeholder="🔍 작업·일정·메모 검색" value="'+esc(histQ)+'" oninput="hsSet()">'
+    +'<input class="dt2" id="hsFrom" type="date" value="'+esc(histFrom)+'" onchange="hsSet()" title="시작일">'
+    +'<input class="dt2" id="hsTo" type="date" value="'+esc(histTo)+'" onchange="hsSet()" title="종료일">'
+    +'</div>';
+  if(!list.length){body.innerHTML=searchBar+'<div class="empty"><b>'+(filtering?'검색 결과가 없습니다.':'이력이 없습니다.')+'</b>'+(filtering?'':'<br>작업을 완료하면 여기에 기록됩니다.')+'</div>';keepSearchFocus();return;}
+  body.innerHTML=searchBar+'<div class="hint" style="margin:2px 0 12px">총 <b style="color:var(--txt)">'+tt+'회</b> 완료 · '+ts+'단계'+(filtering?' (필터)':'')+'</div>'+list.map(function(e,ei){
+    var body='<div class="hrow"><div class="h1"><span class="nm">'+esc(e.wfName)+'</span><span style="display:flex;align-items:center;gap:2px"><span class="dt">'+esc(e.dateLabel)+'</span>'+(e.agg?'':'<button class="hdel" onclick="delLog(\''+e.id+'\')" title="기록 삭제">🗑</button>')+'</span></div><div class="sub"><span class="hcat">'+esc(e.catName)+'</span>'+(e.sched?'<span>🗓️ '+esc(e.sched)+'</span>':'')+'<span>'+(e.agg?e.times+'회 · ':'')+e.count+'단계</span></div>';
     if(e.agg)return body+'</div>';
+    _thumbSets['h'+ei]=(e.photos||[]).slice();
     body+='<div class="thumbs">'+(e.photos||[]).map(function(id){return '<img class="thumb sm" id="th_h'+ei+'_'+id+'" alt="사진" onclick="openPhoto(\''+id+'\',\'h'+ei+'\')">';}).join('')+'<div class="addbox" onclick="addLogPhoto(\''+e.id+'\')" title="사진 추가">＋</div></div>';
     body+='<div class="hnote'+(e.memo?'':' empty')+'" onclick="openMemo(\'lognote\',\''+e.id+'\')">'+(e.memo?('📝 '+esc(e.memo)):'📝 메모 추가...')+'</div>';
     return body+'</div>';}).join('');
   list.forEach(function(e,ei){fillThumbs(e.photos,'h'+ei);});
+  keepSearchFocus();
 }
 
 // ── 백업 · 공유 ──
@@ -1078,7 +1131,9 @@ function photoPicked(el){
     toast(added?(added+'장 추가되었습니다 📷'):'사진을 읽지 못했습니다');
   }
 }
+var _thumbSets={};
 function thumbsHtml(ids,ctx,cls){
+  _thumbSets[ctx]=(ids||[]).slice();
   if(!ids||!ids.length)return '';
   return '<div class="thumbs">'+ids.map(function(id){
     return '<img class="thumb'+(cls?' '+cls:'')+'" id="th_'+ctx+'_'+id+'" alt="사진" onclick="event.stopPropagation();openPhoto(\''+id+'\',\''+ctx+'\')">';}).join('')+'</div>';
@@ -1097,17 +1152,40 @@ function renderDonePhotos(){
 var photoView=null;
 function openPhoto(id,ctx){
   photoView={id:id,ctx:ctx};
-  document.getElementById('photoBig').src='';
-  document.getElementById('photoInfo').textContent='';
-  photoGet(id,function(d){
-    var el=document.getElementById('photoBig');
-    if(d){el.src=d;document.getElementById('photoInfo').textContent='약 '+Math.round(d.length/1024)+'KB';}
-    else document.getElementById('photoInfo').textContent='사진을 찾을 수 없습니다';
-  });
+  loadPhotoView();
   var del=document.getElementById('photoDelBtn');
   del.style.display=(ctx==='wfedit'||ctx==='done')?'':'none';
   open_('ovPhoto');
 }
+function loadPhotoView(){
+  var id=photoView.id,ctx=photoView.ctx;
+  var set=_thumbSets[ctx]||[],idx=set.indexOf(id),n=set.length;
+  document.getElementById('photoBig').src='';
+  document.getElementById('photoInfo').textContent='불러오는 중...';
+  photoGet(id,function(d){
+    if(photoView.id!==id)return;
+    var el=document.getElementById('photoBig');
+    if(d){el.src=d;document.getElementById('photoInfo').textContent=(n>1?(idx+1)+' / '+n+' · ':'')+'약 '+Math.round(d.length/1024)+'KB';}
+    else document.getElementById('photoInfo').textContent='사진을 찾을 수 없습니다';
+  });
+  var pv=document.getElementById('pvPrev'),nx=document.getElementById('pvNext');
+  var show=n>1?'':'none';pv.style.display=show;nx.style.display=show;
+  pv.disabled=idx<=0;nx.disabled=idx>=n-1;
+}
+function photoNav(dir){
+  var set=_thumbSets[photoView.ctx]||[],idx=set.indexOf(photoView.id)+dir;
+  if(idx<0||idx>=set.length)return;
+  photoView.id=set[idx];loadPhotoView();
+}
+(function(){
+  var sx=null;
+  document.addEventListener('pointerdown',function(e){if(e.target&&e.target.id==='photoBig')sx=e.clientX;});
+  document.addEventListener('pointerup',function(e){
+    if(sx===null)return;var dx=e.clientX-sx;sx=null;
+    if(!document.getElementById('ovPhoto').classList.contains('on'))return;
+    if(Math.abs(dx)>45)photoNav(dx<0?1:-1);
+  });
+})();
 function photoRemove(){
   if(!photoView)return;
   var id=photoView.id,ctx=photoView.ctx;
